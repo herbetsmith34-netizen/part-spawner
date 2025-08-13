@@ -1,0 +1,205 @@
+--=== LOCAL SCRIPT ===--
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local PlayerGui = player:WaitForChild("PlayerGui")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+
+local spawnedParts = {}
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AdvancedPartSpawnerGUI"
+screenGui.Parent = PlayerGui
+
+-- Create Frame (GUI)
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 350, 0, 450)
+frame.Position = UDim2.new(0.5, -175, 0.5, -225)
+frame.BackgroundColor3 = Color3.fromRGB(40,40,40)
+frame.BorderSizePixel = 0
+frame.Parent = screenGui
+
+-- Draggable GUI
+local guiDragging = false
+local dragOffset = Vector2.new(0,0)
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        guiDragging = true
+        local mousePos = UIS:GetMouseLocation()
+        dragOffset = Vector2.new(mousePos.X, mousePos.Y) - Vector2.new(frame.AbsolutePosition.X, frame.AbsolutePosition.Y)
+    end
+end)
+frame.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        guiDragging = false
+    end
+end)
+UIS.InputChanged:Connect(function(input)
+    if guiDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local mousePos = UIS:GetMouseLocation()
+        frame.Position = UDim2.new(0, mousePos.X - dragOffset.X, 0, mousePos.Y - dragOffset.Y)
+    end
+end)
+
+-- Reopen Button (initially hidden)
+local reopenButton = Instance.new("TextButton")
+reopenButton.Size = UDim2.new(0, 50, 0, 50)
+reopenButton.Position = UDim2.new(0, 10, 0, 10)
+reopenButton.Text = "+"
+reopenButton.TextScaled = true
+reopenButton.BackgroundColor3 = Color3.fromRGB(0,170,255)
+reopenButton.TextColor3 = Color3.fromRGB(255,255,255)
+reopenButton.Visible = false
+reopenButton.Parent = screenGui
+
+reopenButton.MouseButton1Click:Connect(function()
+    frame.Visible = true
+    reopenButton.Visible = false
+end)
+
+-- Close/Collapse Button
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.new(0,50,0,40)
+closeButton.Position = UDim2.new(1, -55, 0, 5)
+closeButton.Text = "-"
+closeButton.TextScaled = true
+closeButton.BackgroundColor3 = Color3.fromRGB(255,0,0)
+closeButton.TextColor3 = Color3.fromRGB(255,255,255)
+closeButton.Parent = frame
+
+closeButton.MouseButton1Click:Connect(function()
+    frame.Visible = false
+    reopenButton.Visible = true
+end)
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -60,0,40)
+title.Position = UDim2.new(0,0,0,0)
+title.BackgroundTransparency = 1
+title.Text = "Advanced Part Spawner"
+title.TextScaled = true
+title.TextColor3 = Color3.fromRGB(255,255,255)
+title.Parent = frame
+
+-- GUI Inputs (Color, Size, Shape, Count)
+local function createLabelBox(yPos, labelText, placeholder)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0,120,0,30)
+    label.Position = UDim2.new(0,10,0,yPos)
+    label.Text = labelText
+    label.TextColor3 = Color3.fromRGB(255,255,255)
+    label.BackgroundTransparency = 1
+    label.TextScaled = true
+    label.Parent = frame
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(0,200,0,30)
+    box.Position = UDim2.new(0,130,0,yPos)
+    box.PlaceholderText = placeholder
+    box.Text = ""
+    box.Parent = frame
+    return box
+end
+
+local colorBox = createLabelBox(50,"Color (Hex):","#FFFFFF")
+local sizeBox = createLabelBox(90,"Size (X,Y,Z):","4,1,4")
+local shapeBox = createLabelBox(130,"Shape (Block/Ball):","Block")
+local countBox = createLabelBox(170,"Count:","1")
+
+-- Spawn Button
+local spawnButton = Instance.new("TextButton")
+spawnButton.Size = UDim2.new(0,320,0,50)
+spawnButton.Position = UDim2.new(0,15,0,220)
+spawnButton.Text = "Spawn Parts"
+spawnButton.BackgroundColor3 = Color3.fromRGB(0,170,255)
+spawnButton.TextColor3 = Color3.fromRGB(255,255,255)
+spawnButton.TextScaled = true
+spawnButton.Parent = frame
+
+-- Delete Button
+local deleteButton = Instance.new("TextButton")
+deleteButton.Size = UDim2.new(0,320,0,50)
+deleteButton.Position = UDim2.new(0,15,0,280)
+deleteButton.Text = "Delete All Spawned Parts"
+deleteButton.BackgroundColor3 = Color3.fromRGB(255,0,0)
+deleteButton.TextColor3 = Color3.fromRGB(255,255,255)
+deleteButton.TextScaled = true
+deleteButton.Parent = frame
+
+-- Helper: Hex to Color3
+local function hexToColor3(hex)
+    hex = hex:gsub("#","")
+    if #hex ~= 6 then return Color3.new(1,1,1) end
+    local r = tonumber(hex:sub(1,2),16)/255
+    local g = tonumber(hex:sub(3,4),16)/255
+    local b = tonumber(hex:sub(5,6),16)/255
+    return Color3.new(r,g,b)
+end
+
+-- Dragging spawned parts
+local draggingPart = nil
+local dragDistance = 10
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local mousePos = UIS:GetMouseLocation()
+        local ray = Camera:ScreenPointToRay(mousePos.X, mousePos.Y)
+        local hitPart = workspace:FindPartOnRay(ray)
+        if hitPart and hitPart:IsA("Part") and table.find(spawnedParts, hitPart) then
+            draggingPart = hitPart
+        end
+    end
+end)
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        draggingPart = nil
+    end
+end)
+RunService.RenderStepped:Connect(function()
+    if draggingPart then
+        local mousePos = UIS:GetMouseLocation()
+        local ray = Camera:ScreenPointToRay(mousePos.X, mousePos.Y)
+        draggingPart.Position = ray.Origin + ray.Direction * dragDistance
+    end
+end)
+
+-- Spawn parts
+local function spawnParts()
+    local character = player.Character
+    if not character then return end
+
+    local sizeText = sizeBox.Text ~= "" and sizeBox.Text or sizeBox.PlaceholderText
+    local x,y,z = sizeText:match("(%d+),(%d+),(%d+)")
+    x, y, z = tonumber(x), tonumber(y), tonumber(z)
+
+    local color = hexToColor3(colorBox.Text ~= "" and colorBox.Text or colorBox.PlaceholderText)
+    local shape = (shapeBox.Text:lower() == "ball") and Enum.PartType.Ball or Enum.PartType.Block
+    local count = tonumber(countBox.Text ~= "" and countBox.Text or countBox.PlaceholderText)
+
+    for i = 1, count do
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(x,y,z)
+        part.Position = character.HumanoidRootPart.Position + character.HumanoidRootPart.CFrame.LookVector * (5 + i*2)
+        part.Anchored = false
+        part.Color = color
+        part.Shape = shape
+        part.Parent = workspace
+        table.insert(spawnedParts, part)
+    end
+end
+
+-- Delete all spawned parts
+local function deleteParts()
+    for _, part in ipairs(spawnedParts) do
+        if part and part.Parent then
+            part:Destroy()
+        end
+    end
+    spawnedParts = {}
+end
+
+spawnButton.MouseButton1Click:Connect(spawnParts)
+deleteButton.MouseButton1Click:Connect(deleteParts)
